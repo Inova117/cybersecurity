@@ -1,0 +1,9 @@
+target/
+.git/
+.env*
+.tenants.fly.local.json
+docs/
+scripts/provision-tenant.sh
+*.db
+*.db-wal
+*.db-shm

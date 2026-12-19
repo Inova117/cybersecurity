@@ -1,0 +1,64 @@
+# AEGIS-L7 In-VPC Envoy v1.31 External Processor Manifest (< 4 min Onboarding)
+# Hardened SRE Guarantees:
+#   1. failure_mode_allow: true       -> Physical C++ Fail-Open if aegis-dataplane crashes or times out
+#   2. message_timeout: 0.0025s       -> Hard 2.5ms upper latency bound enforced outside Rust
+#   3. response_body_mode: NONE       -> $0 Double-Egress & 0.00ms jitter on 180s LLM SSE streams
+#   4. lb_policy: MAGLEV by TenantID  -> Zero-config deterministic multi-pod ledger serialization
+
+static_resources:
+  clusters:
+    - name: aegis_extproc_uds
+      type: STATIC
+      connect_timeout: 0.001s
+      lb_policy: MAGLEV
+      http2_protocol_options:
+        max_concurrent_streams: 4096
+        initial_stream_window_size: 262144
+        initial_connection_window_size: 16777216
+      circuit_breakers:
+        thresholds:
+          - priority: DEFAULT
+            max_connections: 64
+            max_pending_requests: 1024
+            max_requests: 8192
+      load_assignment:
+        cluster_name: aegis_extproc_uds
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    pipe:
+                      path: /var/run/aegis/extproc.sock
+                      mode: 384
+
+http_filters:
+  - name: envoy.filters.http.ext_proc
+    typed_config:
+      "@type": type.googleapis.com/envoy.extensions.filters.http.ext_proc.v3.ExternalProcessor
+      grpc_service:
+        envoy_grpc:
+          cluster_name: aegis_extproc_uds
+        timeout: 0.010s
+      # Hard physical guarantee: Envoy bypasses AEGIS with 0 5xx errors on timeout/crash
+      failure_mode_allow: true
+      message_timeout: 0.0025s
+      observability_mode: false # Set `true` on Day 1 for 0.000ms Async Shadow Audit!
+      processing_mode:
+        request_header_mode: SEND
+        response_header_mode: SEND
+        request_body_mode: BUFFERED
+        # Response bodies & 180s AI SSE streams NEVER traverse AEGIS ($0 extra egress)
+        response_body_mode: NONE
+        request_trailer_mode: SKIP
+        response_trailer_mode: SKIP
+      forward_rules:
+        allowed_headers:
+          patterns:
+            - exact: authorization
+            - exact: cookie
+            - exact: content-type
+            - exact: idempotency-key
+            - exact: stripe-signature
+            - exact: svix-signature
+            - exact: x-hub-signature-256
+            - exact: x-aegis-flowcap

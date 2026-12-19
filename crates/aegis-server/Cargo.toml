@@ -1,0 +1,27 @@
+[package]
+name = "aegis-server"
+version.workspace = true
+edition.workspace = true
+description = "AEGIS-L7 HTTP/2 Decide-Only Data-Plane Server (/v1/decide, /v1/settle, Fly.io Region Affinity, SQLite WAL Telemetry & Stripe Read-Only Sync)"
+
+[features]
+default = []
+bundled-sqlite = ["rusqlite/bundled"]
+
+[dependencies]
+aegis-core = { path = "../aegis-core" }
+ahash = "0.8"
+arc-swap = "1.7"
+axum = "0.8"
+base64 = "0.22"
+hyper = { version = "1.5", features = ["full"] }
+hyper-util = { version = "0.1", features = ["tokio", "server", "server-auto", "client-legacy", "http1", "http2"] }
+parking_lot = "0.12"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "http2"] }
+rusqlite = "0.32"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tokio = { version = "1.40", features = ["full"] }
+
+[dev-dependencies]
+http-body-util = "0.1"

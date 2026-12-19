@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <linearGradient id="bgA" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#11161D"/>
+      <stop offset="100%" stop-color="#07090D"/>
+    </linearGradient>
+    <linearGradient id="emA" x1="180" y1="180" x2="340" y2="340" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bgA)"/>
+  <rect x="6" y="6" width="500" height="500" rx="106" stroke="#1E293B" stroke-width="4"/>
+
+  <!-- Architectural "C" ring forming a precision lock casing -->
+  <path d="M356 168C331 138 295 120 256 120C180.89 120 120 180.89 120 256C120 331.11 180.89 392 256 392C295 392 331 374 356 344" stroke="#F8FAFC" stroke-width="52" stroke-linecap="round"/>
+
+  <!-- Emerald locking bolt ("cork") snapping into the open mouth of the C -->
+  <rect x="240" y="216" width="152" height="80" rx="40" fill="url(#emA)"/>
+  <circle cx="280" cy="256" r="16" fill="#07090D"/>
+</svg>

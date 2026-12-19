@@ -1,0 +1,24 @@
+{
+  "name": "@aegis-l7/next-guard",
+  "version": "0.1.0",
+  "description": "Zero-dependency Next.js App Router & Node HTTP/2 Fail-Open Guard for AEGIS-L7 (flux-pro, kling-video, OpenAI, Stripe credits)",
+  "type": "module",
+  "main": "./dist/index.mjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.mjs"
+    },
+    "./ts": "./src/index.ts"
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "engines": {
+    "node": ">=18.17.0"
+  },
+  "license": "Apache-2.0"
+}

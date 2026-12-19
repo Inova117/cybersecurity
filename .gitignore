@@ -1,0 +1,8 @@
+target/
+.env*
+.tenants.fly.local.json
+.pilot-keys.local.md
+*.local.*
+*.db
+*.db-wal
+*.db-shm

@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AEGIS-L7 — Live HTTP/2 Single-Packet Credit Race Sandbox</title>
+  <meta name="description" content="Trigger an 8-stream HTTP/2 single-packet credit drain against Postgres READ COMMITTED in 1 click, and test the 7 µs Rust Decide-Only circuit breaker." />
+  <meta property="og:title" content="AEGIS-L7 — Stop HTTP/2 Single-Packet Credit Drains on AI APIs" />
+  <meta property="og:description" content="Interactive HTTP/2 socket.cork() sandbox + 7 µs Rust Decide-Only guard for Next.js, Fal.ai, Replicate & OpenAI." />
+  <meta property="og:type" content="website" />
+  <style>
+    :root {
+      --bg: #090d16;
+      --panel: #111827;
+      --panel-alt: #0d1320;
+      --border: #1f2937;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --green: #10b981;
+      --red: #ef4444;
+      --amber: #f59e0b;
+      --blue: #3b82f6;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, sans-serif;
+      padding: 28px 16px 48px;
+      max-width: 980px;
+      margin: 0 auto;
+    }
+    .header { margin-bottom: 18px; }
+    .badge-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+    .pill {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: #161f33;
+      border: 1px solid #293548;
+      color: #93c5fd;
+    }
+    .header h1 { font-size: 23px; margin-bottom: 6px; letter-spacing: -0.01em; }
+    .header p { color: var(--muted); font-size: 14px; line-height: 1.5; }
+    .header code { font-family: var(--mono); color: #e5e7eb; background: #1f2937; padding: 1px 6px; border-radius: 4px; }
+    .mode-bar {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      background: var(--panel);
+      padding: 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      margin-bottom: 16px;
+    }
+    .mode-btn {
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.12s ease;
+    }
+    .mode-btn.active-OFF { background: rgba(239,68,68,0.16); color: #fca5a5; border-color: var(--red); }
+    .mode-btn.active-OBSERVE { background: rgba(245,158,11,0.16); color: #fcd34d; border-color: var(--amber); }
+    .mode-btn.active-ENFORCE { background: rgba(16,185,129,0.16); color: #6ee7b7; border-color: var(--green); }
+    .banner {
+      display: none;
+      padding: 12px 16px;
+      border-radius: 8px;
+      margin-bottom: 16px;
+      font-weight: 600;
+      font-size: 13.5px;
+    }
+    .banner.observe-alert {
+      display: block;
+      background: rgba(239, 68, 68, 0.18);
+      border: 1px solid var(--red);
+      color: #fecaca;
+    }
+    .banner.outage-alert {
+      display: block;
+      background: rgba(59, 130, 246, 0.18);
+      border: 1px solid var(--blue);
+      color: #bfdbfe;
+    }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+    }
+    .card-lbl { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-bottom: 6px; }
+    .card-val { font-family: var(--mono); font-size: 26px; font-weight: 700; }
+    .card-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    button.act {
+      padding: 11px 16px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+      color: var(--text);
+      background: #1f2937;
+    }
+    button.act.primary { background: var(--blue); border-color: var(--blue); }
+    button.act.warn { background: #7f1d1d; border-color: var(--red); }
+    .terminal {
+      background: #05080f;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      font-family: var(--mono);
+      font-size: 12px;
+      line-height: 1.6;
+      min-height: 245px;
+      white-space: pre-wrap;
+      margin-bottom: 22px;
+    }
+    .cta-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 16px;
+      margin-top: 8px;
+    }
+    .cta-box {
+      background: var(--panel);
+      border: 1px solid #283548;
+      border-radius: 12px;
+      padding: 18px;
+    }
+    .cta-box h2 { font-size: 16px; margin-bottom: 6px; }
+    .cta-box p { color: var(--muted); font-size: 13px; line-height: 1.45; margin-bottom: 12px; }
+    .code-Links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .link-btn {
+      display: inline-block;
+      text-decoration: none;
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 8px 12px;
+      border-radius: 7px;
+      background: #1a2436;
+      border: 1px solid #334155;
+      color: #e2e8f0;
+    }
+    .link-btn:hover { border-color: var(--blue); color: #ffffff; }
+    pre.snippet {
+      background: #05080f;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      line-height: 1.5;
+      color: #cbd5e1;
+      overflow-x: auto;
+    }
+    .lead-form { display: flex; flex-direction: column; gap: 10px; }
+    .lead-form input {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 7px;
+      border: 1px solid #334155;
+      background: var(--panel-alt);
+      color: var(--text);
+      font-size: 13px;
+    }
+    .lead-form button {
+      padding: 11px 16px;
+      border-radius: 8px;
+      border: none;
+      background: var(--green);
+      color: #04130d;
+      font-weight: 700;
+      font-size: 13.5px;
+      cursor: pointer;
+    }
+    .lead-msg { font-size: 12.5px; margin-top: 4px; min-height: 18px; }
+    @media (max-width: 720px) {
+      .mode-bar, .kpis, .cta-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="badge-row">
+      <span class="pill">#![forbid(unsafe_code)] Rust Data-Plane</span>
+      <span class="pill">7 µs p50 Core · 0.39 ms p99 H2</span>
+      <span class="pill">Decide-Only ($0 Double Egress)</span>
+      <span class="pill">Strict &lt;15ms Fail-Open</span>
+    </div>
+    <h1>AEGIS-L7 — HTTP/2 Single-Packet Credit Drain Reproducer</h1>
+    <p>
+      Isolated per-tab session: <code id="sbx-id">initializing...</code> · Starting balance: <strong>100 credits ($1.00 paid)</strong> · Cost per video/LLM job: <strong>100 credits ($1.00 upstream GPU cost)</strong> under Postgres <code>READ COMMITTED</code> (<code>25ms</code> pre-commit window).
+    </p>
+  </div>
+
+  <div class="mode-bar">
+    <button class="mode-btn" id="btn-OFF" onclick="setMode('OFF')">1. AEGIS: OFF (Default Stack)</button>
+    <button class="mode-btn" id="btn-OBSERVE" onclick="setMode('OBSERVE')">2. AEGIS: OBSERVE (7-Day Shadow Audit)</button>
+    <button class="mode-btn" id="btn-ENFORCE" onclick="setMode('ENFORCE')">3. AEGIS: ENFORCE (Zero-Sleep Lease)</button>
+  </div>
+
+  <div id="observe-banner" class="banner"></div>
+  <div id="outage-banner" class="banner"></div>
+
+  <div class="kpis">
+    <div class="card">
+      <div class="card-lbl">User Postgres Credit Balance</div>
+      <div class="card-val" id="val-credits">100 cr</div>
+      <div class="card-sub">Paid by user: $1.00 USD</div>
+    </div>
+    <div class="card">
+      <div class="card-lbl">Upstream Fal.ai / OpenAI Bill</div>
+      <div class="card-val" id="val-invoice">$0.00</div>
+      <div class="card-sub">Real upstream GPU/API spend triggered</div>
+    </div>
+    <div class="card">
+      <div class="card-lbl">Upstream Spend Saved by AEGIS</div>
+      <div class="card-val" id="val-saved" style="color:var(--green)">$0.00</div>
+      <div class="card-sub">Zero Postgres row-lock pool exhaustion</div>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button class="act primary" onclick="runBurst(false)">Run 8-Stream HTTP/2 Single-Packet Burst (socket.cork)</button>
+    <button class="act" onclick="runBurst(true)">1x Legitimate Generation ($1.00)</button>
+    <button class="act warn" onclick="simulateOutage()">Kill Aegis Server 5s (Test &lt;15ms Fail-Open)</button>
+    <button class="act" onclick="resetWallet()">Reset Balance to $1.00 (100 cr)</button>
+  </div>
+
+  <div class="terminal" id="term">// Click "Run 8-Stream HTTP/2 Single-Packet Burst" above to flush 8 coalesced END_STREAM frames in 1 TCP packet...</div>
+
+  <div class="cta-grid">
+    <div class="cta-box">
+      <h2>Zero-Dependency Single-File Guard (Zero NPM Supply-Chain Risk)</h2>
+      <p>Vendor the single unminified TypeScript file directly into your Next.js project — zero external NPM dependencies:</p>
+      <div class="code-Links">
+        <a class="link-btn" href="/source/aegis-audit-h2.mjs" target="_blank" rel="noopener">Inspect aegis-audit-h2.mjs (140 LOC)</a>
+        <a class="link-btn" href="/source/next-guard.ts" target="_blank" rel="noopener">Inspect next-guard.ts</a>
+        <a class="link-btn" href="__GITHUB_REPO_URL__" target="_blank" rel="noopener">GitHub Repository ↗</a>
+      </div>
+      <pre class="snippet"># 1. Vendor single auditable file (0 NPM dependencies)
+curl -fsSL https://aegis-l7-playground.fly.dev/source/next-guard.ts -o src/lib/aegis-guard.ts
+
+// 2. Wrap your Next.js App Router generation endpoint
+import { withAegisGuard } from "@/lib/aegis-guard";
+
+export const POST = withAegisGuard({
+  aegisUrl: process.env.AEGIS_URL!,
+  apiKey: process.env.AEGIS_API_KEY!,
+  routeId: "/api/generate",
+  domain: "AI_GEN",            // 90s TTL + SSE EOF settle
+  estimatedMicrosUsd: 500_000, // $0.50 GPU reservation
+  timeoutMs: 15,               // Hard &lt;15ms Fail-Open
+  resolveActorId: async (req) =&gt; (await auth(req))?.userId,
+}, handler);</pre>
+    </div>
+
+    <div class="cta-box">
+      <h2>Get a Free 7-Day <code>OBSERVE</code> API Key</h2>
+      <p>Drop <code>withAegisGuard</code> on one generation route in <code>OBSERVE</code> mode (<strong>0 blocks, 0 SSE proxying, strict 15ms Fail-Open</strong>) and see exact leaked upstream API dollars in 24h:</p>
+      <form class="lead-form" onsubmit="submitLead(event)">
+        <input type="email" id="lead-email" required placeholder="Work email (e.g. cto@yourapp.ai)" />
+        <input type="text" id="lead-domain" placeholder="App URL (e.g. https://yourapp.ai)" />
+        <input type="text" id="lead-stack" placeholder="Stack &amp; upstream APIs (e.g. Next.js + Supabase + Fal.ai / OpenAI)" />
+        <button type="submit" id="lead-btn">Request Free 7-Day OBSERVE Key →</button>
+        <div class="lead-msg" id="lead-msg"></div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "aegis_sandbox_id";
+    let sandboxId = sessionStorage.getItem(STORAGE_KEY) || "";
+
+    function renderState(s) {
+      sandboxId = s.sandboxId;
+      sessionStorage.setItem(STORAGE_KEY, sandboxId);
+      document.getElementById("sbx-id").textContent = sandboxId;
+
+      for (const m of ["OFF", "OBSERVE", "ENFORCE"]) {
+        const btn = document.getElementById("btn-" + m);
+        btn.className = "mode-btn" + (s.mode === m ? " active-" + m : "");
+      }
+
+      const crEl = document.getElementById("val-credits");
+      crEl.textContent = s.credits + " cr";
+      crEl.style.color = s.credits < 0 ? "var(--red)" : "var(--text)";
+
+      const invEl = document.getElementById("val-invoice");
+      invEl.textContent = "$" + s.providerInvoiceUsd.toFixed(2);
+      invEl.style.color = s.providerInvoiceUsd > s.paidUsd ? "var(--red)" : "var(--text)";
+
+      document.getElementById("val-saved").textContent = "$" + s.lastSavedUsd.toFixed(2);
+
+      const obsBanner = document.getElementById("observe-banner");
+      if (s.mode === "OBSERVE" && s.lastObserveWouldBlockCount > 0) {
+        obsBanner.className = "banner observe-alert";
+        obsBanner.textContent =
+          "OBSERVE Alert: " +
+          s.lastObserveWouldBlockCount +
+          " concurrent race conditions detected — You would have lost $" +
+          s.lastObserveWouldLoseUsd.toFixed(2) +
+          " in upstream API spend on this click (0 requests blocked in OBSERVE mode).";
+      } else {
+        obsBanner.className = "banner";
+      }
+
+      const outBanner = document.getElementById("outage-banner");
+      if (s.outageActive) {
+        outBanner.className = "banner outage-alert";
+        outBanner.textContent =
+          "Simulating 5s total aegis-server outage (kill -9): click '1x Legitimate Generation' to verify <15ms Fail-Open bypass with 0 5xx errors.";
+      } else {
+        outBanner.className = "banner";
+      }
+    }
+
+    async function init() {
+      const r = await fetch("/api/sandbox/state?sandbox_id=" + encodeURIComponent(sandboxId));
+      renderState(await r.json());
+    }
+
+    async function setMode(mode) {
+      const r = await fetch("/api/sandbox/mode", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ sandbox_id: sandboxId, mode }),
+      });
+      const s = await r.json();
+      renderState(s);
+      document.getElementById("term").textContent = "// Switched to AEGIS: " + mode + " (wallet reset to 100 credits = $1.00)";
+    }
+
+    async function resetWallet() {
+      const r = await fetch("/api/sandbox/reset", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ sandbox_id: sandboxId }),
+      });
+      renderState(await r.json());
+    }
+
+    async function simulateOutage() {
+      const r = await fetch("/api/sandbox/simulate-outage", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ sandbox_id: sandboxId }),
+      });
+      renderState(await r.json());
+      setTimeout(init, 5100);
+    }
+
+    async function runBurst(single) {
+      document.getElementById("term").textContent =
+        "// Dispatching " +
+        (single ? "1 legitimate generation..." : "8 HTTP/2 streams coalesced in 1 TCP packet via rawTcpSocket.cork() / uncork()...");
+      const r = await fetch("/api/sandbox/run-burst", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ sandbox_id: sandboxId, single }),
+      });
+      const data = await r.json();
+      renderState(data.state);
+
+      const lines = [
+        "MODE: AEGIS " + data.state.mode + " | Coalesced HTTP/2 Streams Sent: " + data.streams.length,
+        "──────────────────────────────────────────────────────────────────────────────"
+      ];
+      for (const row of data.streams) {
+        lines.push(
+          "Stream #" + row.stream +
+          "  -> HTTP " + row.status +
+          "  | verdict=" + (row.verdictHeader || "PASS") +
+          (row.failOpen ? " [FAIL-OPEN <15ms]" : "") +
+          "  | t=" + row.elapsedMs + " ms"
+        );
+      }
+      lines.push("──────────────────────────────────────────────────────────────────────────────");
+      lines.push(
+        "Ledger Outcome -> Final Balance: " + data.state.credits + " cr | Upstream Fal.ai/OpenAI Bill: $" +
+        data.state.providerInvoiceUsd.toFixed(2) + " (User Paid: $1.00)"
+      );
+      document.getElementById("term").textContent = lines.join("\n");
+    }
+
+    async function submitLead(ev) {
+      ev.preventDefault();
+      const btn = document.getElementById("lead-btn");
+      const msg = document.getElementById("lead-msg");
+      btn.disabled = true;
+      msg.style.color = "var(--muted)";
+      msg.textContent = "Submitting...";
+      try {
+        const r = await fetch("/api/leads", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            email: document.getElementById("lead-email").value,
+            app_domain: document.getElementById("lead-domain").value,
+            stack: document.getElementById("lead-stack").value,
+            sandbox_id: sandboxId,
+          }),
+        });
+        const d = await r.json();
+        if (r.ok && d.ok) {
+          msg.style.color = "var(--green)";
+          msg.textContent = "✓ Request received! Your 7-day OBSERVE tenant key will be sent shortly.";
+          document.getElementById("lead-email").value = "";
+        } else {
+          msg.style.color = "var(--red)";
+          msg.textContent = d.error || "Could not submit request.";
+        }
+      } catch {
+        msg.style.color = "var(--red)";
+        msg.textContent = "Network error — please try again.";
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>

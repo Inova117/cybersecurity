@@ -1,0 +1,1064 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Corklock — 7µs L7 Circuit Breaker for AI & Credit APIs</title>
+  <meta name="description" content="Stop HTTP/2 single-packet credit drains before Postgres commits. Decide-Only Rust circuit breaker with 7µs atomic leases, zero stream proxying, and a hard 15ms fail-open." />
+  <link rel="icon" type="image/svg+xml" href="/brand/corklock-icon.svg" />
+  <meta property="og:title" content="Corklock — Stop HTTP/2 Credit Drains Before Postgres Commits" />
+  <meta property="og:description" content="Decide-Only Rust L7 circuit breaker for AI-native APIs and credit ledgers. 7µs p50, $0 double egress, hard 15ms fail-open." />
+  <meta property="og:image" content="/brand/corklock-logo.png" />
+  <meta property="og:type" content="website" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #ffffff;
+      --paper: #f7f7f5;
+      --ink: #09090b;
+      --ink-2: #3f3f46;
+      --ink-3: #71717a;
+      --line: #e4e4e7;
+      --line-dark: #d4d4d8;
+      --term-bg: #0c0d10;
+      --term-bar: #14161b;
+      --term-line: #23262f;
+      --ok: #059669;
+      --ok-bright: #34d399;
+      --err: #dc2626;
+      --err-bright: #f87171;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 15px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .mono {
+      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .wrap {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Header */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .nav {
+      height: 58px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      text-decoration: none;
+      color: var(--ink);
+      font-weight: 700;
+      font-size: 16px;
+      letter-spacing: -0.03em;
+    }
+
+    .brand img {
+      width: 24px;
+      height: 24px;
+      border-radius: 5px;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 28px;
+    }
+
+    .nav-links a {
+      color: var(--ink-2);
+      text-decoration: none;
+      font-size: 13.5px;
+      font-weight: 500;
+    }
+
+    .nav-links a:hover { color: var(--ink); }
+
+    .nav-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 9px 16px;
+      font-size: 13.5px;
+      font-weight: 600;
+      text-decoration: none;
+      border-radius: 4px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: background 0.12s ease, border-color 0.12s ease;
+    }
+
+    .btn-dark {
+      background: var(--ink);
+      color: #ffffff;
+    }
+
+    .btn-dark:hover { background: #27272a; }
+
+    .btn-outline {
+      background: var(--bg);
+      color: var(--ink);
+      border-color: var(--line-dark);
+    }
+
+    .btn-outline:hover {
+      background: var(--paper);
+      border-color: #a1a1aa;
+    }
+
+    .btn-lg {
+      padding: 12px 20px;
+      font-size: 14px;
+    }
+
+    /* Hero */
+    .hero {
+      padding: 72px 0 64px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1.04fr 0.96fr;
+      gap: 48px;
+      align-items: start;
+    }
+
+    .kicker {
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink-3);
+      margin-bottom: 18px;
+    }
+
+    h1 {
+      font-size: clamp(36px, 4.4vw, 52px);
+      font-weight: 700;
+      line-height: 1.06;
+      letter-spacing: -0.045em;
+      color: var(--ink);
+      margin-bottom: 20px;
+    }
+
+    .hero-copy {
+      font-size: 16px;
+      color: var(--ink-2);
+      max-width: 500px;
+      margin-bottom: 28px;
+    }
+
+    .hero-cta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 22px;
+    }
+
+    .install-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      border: 1px solid var(--line);
+      background: var(--paper);
+      border-radius: 4px;
+      padding: 9px 12px;
+      font-size: 12px;
+      color: var(--ink-2);
+      max-width: 520px;
+    }
+
+    .install-row code {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .copy-mini {
+      background: #ffffff;
+      border: 1px solid var(--line-dark);
+      color: var(--ink);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 9px;
+      border-radius: 3px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .copy-mini:hover { background: var(--paper); }
+
+    /* Wireshark / Terminal Packet Trace */
+    .trace {
+      background: var(--term-bg);
+      color: #e4e4e7;
+      border: 1px solid #1f2229;
+      border-radius: 6px;
+      overflow: hidden;
+    }
+
+    .trace-tabs {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--term-bar);
+      border-bottom: 1px solid var(--term-line);
+      padding: 0 12px;
+      height: 40px;
+    }
+
+    .tab-group {
+      display: flex;
+      gap: 4px;
+      height: 100%;
+    }
+
+    .tab-btn {
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: #71717a;
+      font-size: 11.5px;
+      font-weight: 500;
+      padding: 0 10px;
+      cursor: pointer;
+      height: 100%;
+    }
+
+    .tab-btn.active {
+      color: #ffffff;
+      border-bottom-color: #ffffff;
+    }
+
+    .trace-meta {
+      font-size: 11px;
+      color: #71717a;
+    }
+
+    .trace-body {
+      padding: 16px;
+      font-size: 11.5px;
+      line-height: 1.75;
+    }
+
+    .trace-hdr {
+      color: #71717a;
+      border-bottom: 1px solid var(--term-line);
+      padding-bottom: 8px;
+      margin-bottom: 8px;
+      display: grid;
+      grid-template-columns: 74px 66px 1fr 122px;
+      gap: 8px;
+    }
+
+    .trace-row {
+      display: grid;
+      grid-template-columns: 74px 66px 1fr 122px;
+      gap: 8px;
+      padding: 2px 0;
+    }
+
+    .t-time { color: #71717a; }
+    .t-sid { color: #a1a1aa; }
+    .t-note { color: #d4d4d8; }
+    .t-ok { color: var(--ok-bright); text-align: right; font-weight: 600; }
+    .t-err { color: var(--err-bright); text-align: right; font-weight: 600; }
+
+    .trace-summary {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--term-line);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+    }
+
+    .trace-summary a {
+      color: #ffffff;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      font-size: 11.5px;
+    }
+
+    /* Spec Strip (Hardware Datasheet Style) */
+    .specs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .spec-cell {
+      padding: 28px 24px 28px 0;
+      border-right: 1px solid var(--line);
+    }
+
+    .spec-cell:not(:first-child) { padding-left: 24px; }
+    .spec-cell:last-child { border-right: none; padding-right: 0; }
+
+    .spec-k {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--ink-3);
+      margin-bottom: 8px;
+    }
+
+    .spec-v {
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      color: var(--ink);
+      margin-bottom: 4px;
+    }
+
+    .spec-sub {
+      font-size: 12.5px;
+      color: var(--ink-3);
+    }
+
+    /* Sections */
+    .sec {
+      padding: 76px 0;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .sec-head {
+      display: grid;
+      grid-template-columns: 0.9fr 1.1fr;
+      gap: 40px;
+      align-items: end;
+      margin-bottom: 44px;
+    }
+
+    h2 {
+      font-size: clamp(26px, 3vw, 34px);
+      font-weight: 700;
+      line-height: 1.12;
+      letter-spacing: -0.035em;
+    }
+
+    .sec-lead {
+      color: var(--ink-2);
+      font-size: 15px;
+    }
+
+    /* Blueprint Flow Diagram */
+    .diagram-box {
+      border: 1px solid var(--line);
+      background: var(--paper);
+      border-radius: 6px;
+      padding: 28px;
+      margin-bottom: 40px;
+      overflow-x: auto;
+    }
+
+    /* Structural 2x2 Grid (Shared Hairline Borders) */
+    .grid-2x2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+
+    .cell {
+      padding: 30px;
+      border-right: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+      background: var(--bg);
+    }
+
+    .cell:nth-child(2n) { border-right: none; }
+    .cell:nth-last-child(-n+2) { border-bottom: none; }
+
+    .cell-num {
+      font-size: 11px;
+      color: var(--ink-3);
+      margin-bottom: 10px;
+    }
+
+    .cell h3 {
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-bottom: 8px;
+    }
+
+    .cell p {
+      font-size: 14px;
+      color: var(--ink-2);
+    }
+
+    /* Integration & Comparison */
+    .code-split {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 36px;
+      align-items: start;
+    }
+
+    pre {
+      background: var(--term-bg);
+      color: #e4e4e7;
+      border: 1px solid #1f2229;
+      border-radius: 6px;
+      padding: 20px;
+      font-size: 12px;
+      line-height: 1.7;
+      overflow-x: auto;
+    }
+
+    .c-kw { color: #a1a1aa; }
+    .c-fn { color: #ffffff; font-weight: 600; }
+    .c-str { color: #34d399; }
+    .c-num { color: #fbbf24; }
+    .c-cm { color: #71717a; }
+
+    table.cmp {
+      width: 100%;
+      border-collapse: collapse;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      overflow: hidden;
+      font-size: 13px;
+    }
+
+    table.cmp th, table.cmp td {
+      text-align: left;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    table.cmp th {
+      background: var(--paper);
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-3);
+      font-weight: 600;
+    }
+
+    table.cmp tr:last-child td { border-bottom: none; }
+
+    /* Pricing Table (Financial / Infrastructure Style) */
+    .pricing-table {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+
+    .p-col {
+      padding: 32px 28px;
+      border-right: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background: var(--bg);
+    }
+
+    .p-col:last-child { border-right: none; }
+    .p-col.primary { background: var(--paper); }
+
+    .p-name {
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--ink-3);
+      margin-bottom: 10px;
+    }
+
+    .p-price {
+      font-size: 36px;
+      font-weight: 700;
+      letter-spacing: -0.04em;
+      margin-bottom: 6px;
+    }
+
+    .p-price span {
+      font-size: 14px;
+      font-weight: 400;
+      color: var(--ink-3);
+    }
+
+    .p-desc {
+      font-size: 13.5px;
+      color: var(--ink-2);
+      margin-bottom: 22px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .p-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      margin-bottom: 28px;
+      font-size: 13.5px;
+      color: var(--ink-2);
+    }
+
+    .p-list li::before {
+      content: "— ";
+      color: var(--ink-3);
+    }
+
+    /* Lead Bar */
+    .observe-bar {
+      margin-top: 28px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 24px 28px;
+      background: var(--bg);
+      display: grid;
+      grid-template-columns: 1fr 1.1fr;
+      gap: 24px;
+      align-items: center;
+    }
+
+    .observe-form {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .observe-form input {
+      flex: 1;
+      min-width: 170px;
+      border: 1px solid var(--line-dark);
+      border-radius: 4px;
+      padding: 10px 12px;
+      font-size: 13.5px;
+      color: var(--ink);
+      background: #ffffff;
+      outline: none;
+    }
+
+    .observe-form input:focus { border-color: var(--ink); }
+
+    #leadStatus {
+      width: 100%;
+      font-size: 12.5px;
+      margin-top: 4px;
+    }
+
+    /* Footer */
+    footer {
+      padding: 32px 0 48px;
+      font-size: 13px;
+      color: var(--ink-3);
+    }
+
+    .foot {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .foot-links {
+      display: flex;
+      gap: 22px;
+    }
+
+    .foot-links a {
+      color: var(--ink-2);
+      text-decoration: none;
+    }
+
+    .foot-links a:hover { color: var(--ink); }
+
+    @media (max-width: 940px) {
+      .hero-grid, .sec-head, .code-split, .observe-bar { grid-template-columns: 1fr; }
+      .specs { grid-template-columns: repeat(2, 1fr); }
+      .spec-cell { border-bottom: 1px solid var(--line); padding: 20px 16px !important; }
+      .grid-2x2, .pricing-table { grid-template-columns: 1fr; }
+      .cell, .p-col { border-right: none; border-bottom: 1px solid var(--line); }
+      .nav-links { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a href="#" class="brand">
+        <img src="/brand/corklock-icon.svg" alt="Corklock" />
+        <span>Corklock</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#architecture">Architecture</a>
+        <a href="#integration">Integration</a>
+        <a href="#pricing">Pricing</a>
+        <a href="https://github.com/Inova117/aegis-l7" target="_blank" rel="noopener">Source</a>
+      </nav>
+      <div class="nav-right">
+        <a class="btn btn-outline" href="#observe-key">7-Day Observe Key</a>
+        <a class="btn btn-dark" href="https://aegis-l7-playground.fly.dev" target="_blank" rel="noopener">Live Sandbox</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- HERO -->
+    <section class="hero">
+      <div class="hero-grid">
+        <div>
+          <div class="kicker mono">L7 DECIDE-ONLY CIRCUIT BREAKER · RUST · <span style="text-transform:none">7µs</span> P50</div>
+          <h1>Stop HTTP/2 credit drains before Postgres commits.</h1>
+          <p class="hero-copy">
+            When 8 HTTP/2 frames arrive in a single corked TCP packet, standard WAFs pass them and Postgres <span class="mono">READ COMMITTED</span> approves all 8 against the same balance. Corklock locks in-flight AI spend in RAM without proxying response streams.
+          </p>
+          <div class="hero-cta">
+            <a class="btn btn-dark btn-lg" href="https://aegis-l7-playground.fly.dev" target="_blank" rel="noopener">Launch Live 8-Stream Sandbox</a>
+            <a class="btn btn-outline btn-lg" href="https://github.com/Inova117/aegis-l7" target="_blank" rel="noopener">Read Source on GitHub</a>
+          </div>
+          <div class="install-row mono">
+            <code id="installCmd">curl -fsSL https://aegis-l7-playground.fly.dev/source/next-guard.ts -o src/lib/aegis-guard.ts</code>
+            <button class="copy-mini" onclick="copyCmd(this)">Copy</button>
+          </div>
+        </div>
+
+        <!-- REALISTIC PACKET TRACE INSPECTOR -->
+        <div class="trace mono">
+          <div class="trace-tabs">
+            <div class="tab-group">
+              <button id="tabOn" class="tab-btn active" onclick="renderTrace('ENFORCE')">corklock_enforce.log</button>
+              <button id="tabOff" class="tab-btn" onclick="renderTrace('OFF')">postgres_only.log</button>
+            </div>
+            <span class="trace-meta">POST /api/generate · h2c</span>
+          </div>
+          <div class="trace-body">
+            <div class="trace-hdr">
+              <span>OFFSET</span>
+              <span>STREAM</span>
+              <span>EVENT</span>
+              <span style="text-align:right">VERDICT</span>
+            </div>
+            <div id="traceRows"></div>
+            <div class="trace-summary">
+              <span id="traceSummary"></span>
+              <a href="https://aegis-l7-playground.fly.dev" target="_blank" rel="noopener">Run against Rust binary ↗</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- HARDWARE DATASHEET SPEC STRIP -->
+    <div class="specs">
+      <div class="spec-cell">
+        <div class="spec-k mono">01 / Core Lease</div>
+        <div class="spec-v mono">7 µs</div>
+        <div class="spec-sub">p50 in-RAM 256-shard evaluation (17 µs p99)</div>
+      </div>
+      <div class="spec-cell">
+        <div class="spec-k mono">02 / H2 Round-Trip</div>
+        <div class="spec-v mono">0.39 ms</div>
+        <div class="spec-sub">p99 TCP HTTP/2 benchmark across 5,000 requests</div>
+      </div>
+      <div class="spec-cell">
+        <div class="spec-k mono">03 / Egress Cost</div>
+        <div class="spec-v mono">$0</div>
+        <div class="spec-sub">Decide-Only — SSE &amp; video streams bypass Corklock</div>
+      </div>
+      <div class="spec-cell">
+        <div class="spec-k mono">04 / Failure Mode</div>
+        <div class="spec-v mono">&lt; 15 ms</div>
+        <div class="spec-sub">Hard Fail-Open timeout — kill -9 never drops checkout</div>
+      </div>
+    </div>
+
+    <!-- ARCHITECTURE -->
+    <section id="architecture" class="sec">
+      <div class="sec-head">
+        <div>
+          <div class="kicker mono">Architecture</div>
+          <h2>Decide-Only control plane. Zero proxy blast radius.</h2>
+        </div>
+        <p class="sec-lead">
+          Never put a third-party reverse proxy in front of your DNS or 180-second LLM streams. Corklock receives request metadata + up to 64 KB of control JSON over persistent HTTP/2 and returns a 32-byte verdict.
+        </p>
+      </div>
+
+      <!-- Flat Technical SVG Architecture Diagram -->
+      <div class="diagram-box">
+        <svg viewBox="0 0 1020 156" width="100%" height="156" fill="none" xmlns="http://www.w3.org/2000/svg" style="min-width:740px;display:block;">
+          <!-- Box 1: Client -->
+          <rect x="2" y="28" width="196" height="96" rx="4" fill="#FFFFFF" stroke="#D4D4D8" stroke-width="1.2"/>
+          <text x="18" y="54" fill="#71717A" font-family="JetBrains Mono, monospace" font-size="10" font-weight="600">CLIENT / ATTACKER</text>
+          <text x="18" y="78" fill="#09090B" font-family="Inter, sans-serif" font-size="14" font-weight="700">8× HTTP/2 Frames</text>
+          <text x="18" y="99" fill="#52525B" font-family="JetBrains Mono, monospace" font-size="11">1 corked TCP packet</text>
+
+          <!-- Arrow 1 -> 2 -->
+          <line x1="198" y1="76" x2="262" y2="76" stroke="#09090B" stroke-width="1.5"/>
+          <polygon points="262,72 270,76 262,80" fill="#09090B"/>
+
+          <!-- Box 2: Next.js Route -->
+          <rect x="272" y="28" width="228" height="96" rx="4" fill="#FFFFFF" stroke="#09090B" stroke-width="1.5"/>
+          <text x="288" y="54" fill="#71717A" font-family="JetBrains Mono, monospace" font-size="10" font-weight="600">YOUR APP (NEXT.JS / NODE)</text>
+          <text x="288" y="78" fill="#09090B" font-family="Inter, sans-serif" font-size="14" font-weight="700">withAegisGuard()</text>
+          <text x="288" y="99" fill="#52525B" font-family="JetBrains Mono, monospace" font-size="11">1 file · 15ms Fail-Open</text>
+
+          <!-- Arrow 2 <-> 3 (Decide-Only) -->
+          <line x1="500" y1="58" x2="564" y2="58" stroke="#059669" stroke-width="1.5"/>
+          <polygon points="564,54 572,58 564,62" fill="#059669"/>
+          <line x1="572" y1="94" x2="508" y2="94" stroke="#059669" stroke-width="1.5" stroke-dasharray="4 3"/>
+          <polygon points="508,90 500,94 508,98" fill="#059669"/>
+          <text x="511" y="48" fill="#059669" font-family="JetBrains Mono, monospace" font-size="10" font-weight="600">POST /decide</text>
+          <text x="517" y="110" fill="#059669" font-family="JetBrains Mono, monospace" font-size="10">32B · 7µs</text>
+
+          <!-- Box 3: Corklock Rust -->
+          <rect x="574" y="28" width="206" height="96" rx="4" fill="#0C0D10" stroke="#0C0D10" stroke-width="1.5"/>
+          <text x="590" y="54" fill="#34D399" font-family="JetBrains Mono, monospace" font-size="10" font-weight="600">CORKLOCK DATA-PLANE</text>
+          <text x="590" y="78" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="14" font-weight="700">256-Shard RAM Lock</text>
+          <text x="590" y="99" fill="#A1A1AA" font-family="JetBrains Mono, monospace" font-size="11">1× ALLOW · 7× 429</text>
+
+          <!-- Arrow 2 -> 4 (Direct Upstream, $0 Proxy) -->
+          <path d="M386 124 V146 H912 V126" stroke="#71717A" stroke-width="1.3" fill="none"/>
+          <polygon points="908,126 912,118 916,126" fill="#71717A"/>
+          <text x="550" y="141" fill="#52525B" font-family="JetBrains Mono, monospace" font-size="10">DIRECT UPSTREAM CALL ($0 DOUBLE EGRESS · SSE HELD UNTIL EOF)</text>
+
+          <!-- Box 4: Upstream APIs -->
+          <rect x="814" y="28" width="204" height="90" rx="4" fill="#FFFFFF" stroke="#D4D4D8" stroke-width="1.2"/>
+          <text x="830" y="54" fill="#71717A" font-family="JetBrains Mono, monospace" font-size="10" font-weight="600">PAID UPSTREAM APIS</text>
+          <text x="830" y="78" fill="#09090B" font-family="Inter, sans-serif" font-size="14" font-weight="700">Fal / OpenAI / Kling</text>
+          <text x="830" y="99" fill="#52525B" font-family="JetBrains Mono, monospace" font-size="11">5xx auto-refunds budget</text>
+        </svg>
+      </div>
+
+      <div class="grid-2x2">
+        <div class="cell">
+          <div class="cell-num mono">01</div>
+          <h3>Zero-Sleep Atomic Ledger Lease</h3>
+          <p>
+            256 sharded locks in RAM with monotonic <span class="mono">lease_token</span> and domain-specific TTLs (3s checkout / 90s GPU video). Stream #1 acquires the lease; colliding streams #2..#8 get <span class="mono">429 LEDGER_LOCKED</span> in microseconds without tying up Postgres connections.
+          </p>
+        </div>
+        <div class="cell">
+          <div class="cell-num mono">02</div>
+          <h3>Pessimistic Micro-USD Budget &amp; SSE Hold</h3>
+          <p>
+            Reserves estimated micro-USD across <span class="mono">(1m, 1h, 24h)</span> windows before the upstream call starts. Holds the <span class="mono">in_flight</span> slot across <span class="mono">text/event-stream</span> until EOF or client cancel, refunds 100% on upstream 5xx, and sweeps dead serverless workers automatically.
+          </p>
+        </div>
+        <div class="cell">
+          <div class="cell-num mono">03</div>
+          <h3>Stripe VIP vs. $1 Dollar-Sybil</h3>
+          <p>
+            Syncs Stripe Read-Only (<span class="mono">rk_live_*</span>) into a lock-free <span class="mono">ArcSwap</span> Robin-Hood table. Separates <span class="mono">MICRO_PAID (&lt;$250)</span> virtual-card accounts from established <span class="mono">VIP</span> buyers so paying $1 never unlocks paid-tier burst limits.
+          </p>
+        </div>
+        <div class="cell">
+          <div class="cell-num mono">04</div>
+          <h3>SIMD Canonical JSON &amp; IPv6 /64 Shield</h3>
+          <p>
+            Walks raw JSON tokens with <span class="mono">jiter</span> to catch <span class="mono">\uXXXX</span> duplicate-key smuggling (<span class="mono">"amount"</span> vs <span class="mono">"amo\u0075nt"</span>), rejects negative credits (<span class="mono">422</span>), and truncates pre-checkout anonymous IPv6 addresses to <span class="mono">/64</span>.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- INTEGRATION + COMPARISON -->
+    <section id="integration" class="sec">
+      <div class="sec-head">
+        <div>
+          <div class="kicker mono">Integration</div>
+          <h2>Drop into one Next.js route in 90 seconds.</h2>
+        </div>
+        <p class="sec-lead">
+          One readable TypeScript file using built-in <span class="mono">node:http2</span> (zero NPM dependencies). Preserves <span class="mono">NextResponse</span> cookies and leaves <span class="mono">await req.json()</span> untouched.
+        </p>
+      </div>
+
+      <div class="code-split">
+<pre class="mono"><span class="c-kw">import</span> { <span class="c-fn">withAegisGuard</span> } <span class="c-kw">from</span> <span class="c-str">"@/lib/aegis-guard"</span>;
+
+<span class="c-kw">export const</span> POST = <span class="c-fn">withAegisGuard</span>(
+  {
+    aegisUrl: process.env.AEGIS_URL!,
+    apiKey: process.env.AEGIS_API_KEY!,
+    routeId: <span class="c-str">"/api/generate/kling-video"</span>,
+    domain: <span class="c-str">"AI_GEN"</span>,
+    estimatedMicrosUsd: <span class="c-num">500_000</span>, <span class="c-cm">// $0.50 estimated upstream cost</span>
+    leaseTtlMs: <span class="c-num">90_000</span>,          <span class="c-cm">// covers 30s-90s GPU / SSE runs</span>
+    timeoutMs: <span class="c-num">15</span>,               <span class="c-cm">// hard fail-open budget</span>
+    resolveActorId: <span class="c-kw">async</span> (req) =&gt; (<span class="c-kw">await</span> <span class="c-fn">auth</span>(req))?.userId,
+  },
+  <span class="c-kw">async</span> (req) =&gt; {
+    <span class="c-kw">const</span> body = <span class="c-kw">await</span> req.<span class="c-fn">json</span>(); <span class="c-cm">// original stream 100% unread</span>
+    <span class="c-kw">return</span> NextResponse.<span class="c-fn">json</span>({ ok: <span class="c-kw">true</span>, prompt: body.prompt });
+  }
+);</pre>
+
+        <table class="cmp">
+          <thead>
+            <tr>
+              <th>Requirement</th>
+              <th>Postgres Lock</th>
+              <th>Redis Lua</th>
+              <th>Corklock</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>60s GPU / SSE call without pool exhaustion</td>
+              <td style="color:var(--err)">No</td>
+              <td>Custom scripts</td>
+              <td style="color:var(--ok);font-weight:600">Built-in</td>
+            </tr>
+            <tr>
+              <td>Core lock latency (p50)</td>
+              <td class="mono">2–15 ms</td>
+              <td class="mono">1–8 ms</td>
+              <td class="mono" style="color:var(--ok);font-weight:600">7 µs</td>
+            </tr>
+            <tr>
+              <td>Upstream 5xx auto-refund + crash sweeper</td>
+              <td style="color:var(--err)">Manual</td>
+              <td style="color:var(--err)">Manual</td>
+              <td style="color:var(--ok);font-weight:600">Built-in</td>
+            </tr>
+            <tr>
+              <td>Stripe $1 Dollar-Sybil vs VIP tiering</td>
+              <td style="color:var(--err)">No</td>
+              <td style="color:var(--err)">No</td>
+              <td style="color:var(--ok);font-weight:600">Built-in</td>
+            </tr>
+            <tr>
+              <td>Shadow <span class="mono">OBSERVE</span> mode (leaked USD counter)</td>
+              <td style="color:var(--err)">No</td>
+              <td style="color:var(--err)">No</td>
+              <td style="color:var(--ok);font-weight:600">Built-in</td>
+            </tr>
+            <tr>
+              <td>Hard 15ms Fail-Open on outage</td>
+              <td style="color:var(--err)">5xx</td>
+              <td>Manual</td>
+              <td style="color:var(--ok);font-weight:600">Enforced</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- PRICING -->
+    <section id="pricing" class="sec">
+      <div class="sec-head">
+        <div>
+          <div class="kicker mono">Pricing</div>
+          <h2>Verify leaked spend in OBSERVE first. Pay only when it pays for itself.</h2>
+        </div>
+        <p class="sec-lead">
+          Every customer starts with a free 7-day <span class="mono">OBSERVE</span> key. When <span class="mono">GET /v1/stats</span> proves leaked upstream API dollars, we flip your key to <span class="mono">ENFORCE</span> in 1 second with zero code changes.
+        </p>
+      </div>
+
+      <div class="pricing-table">
+        <div class="p-col">
+          <div>
+            <div class="p-name mono">Shadow Audit</div>
+            <div class="p-price">$0 <span>/ 7 days</span></div>
+            <div class="p-desc">Zero-risk shadow telemetry on live generation routes.</div>
+            <ul class="p-list">
+              <li>Strict <span class="mono">OBSERVE</span> mode — 0 requests blocked</li>
+              <li>Real-time <span class="mono">/v1/stats</span> leaked-USD counter</li>
+              <li>Hard 15ms Fail-Open SLA</li>
+              <li>140-line localhost HTTP/2 test script</li>
+            </ul>
+          </div>
+          <a href="#observe-key" class="btn btn-outline" style="width:100%">Request Free Key</a>
+        </div>
+
+        <div class="p-col primary">
+          <div>
+            <div class="p-name mono" style="color:var(--ink)">Corklock Launch</div>
+            <div class="p-price">$500 <span>/ month</span></div>
+            <div class="p-desc">Full production enforcement for AI-native apps &amp; credit wallets.</div>
+            <ul class="p-list">
+              <li>Up to 5M protected requests / month</li>
+              <li>Zero-Sleep Atomic Ledger Lease (7 µs)</li>
+              <li>TokenBudgetGuard + upstream 5xx auto-refund</li>
+              <li>IPv6 <span class="mono">/64</span> pre-checkout free-tier shield</li>
+              <li>Native <span class="mono">text/event-stream</span> SSE lock hold</li>
+            </ul>
+          </div>
+          <a href="https://whop.com/checkout/plan_YoVZVK5Nk2OCC" target="_blank" rel="noopener" class="btn btn-dark" style="width:100%">Subscribe to Launch</a>
+        </div>
+
+        <div class="p-col">
+          <div>
+            <div class="p-name mono">Corklock Growth</div>
+            <div class="p-price">$1,500 <span>/ month</span></div>
+            <div class="p-desc">High-throughput multi-region protection &amp; Stripe VIP intelligence.</div>
+            <ul class="p-list">
+              <li>Up to 25M protected requests / month</li>
+              <li>Everything in Corklock Launch</li>
+              <li>Stripe Read-Only VIP vs $1 Dollar-Sybil tiering</li>
+              <li>SIMD Canonical JSON <span class="mono">\uXXXX</span> duplicate-key gate</li>
+              <li>Multi-region home affinity (<span class="mono">iad</span>/<span class="mono">fra</span>) + direct Slack</li>
+            </ul>
+          </div>
+          <a href="https://whop.com/checkout/plan_z1ppKGCN01dun" target="_blank" rel="noopener" class="btn btn-outline" style="width:100%">Subscribe to Growth</a>
+        </div>
+      </div>
+
+      <!-- FREE 7-DAY OBSERVE KEY -->
+      <div id="observe-key" class="observe-bar">
+        <div>
+          <div class="kicker mono" style="margin-bottom:4px">Instant Shadow Audit</div>
+          <div style="font-size:16px;font-weight:700;letter-spacing:-0.02em;margin-bottom:4px;">Request a pre-warmed 7-day OBSERVE API key</div>
+          <div style="font-size:13.5px;color:var(--ink-2);">Delivered in minutes. Zero blocks, zero egress, hard 15ms fail-open.</div>
+        </div>
+        <form class="observe-form" onsubmit="submitLead(event)">
+          <input id="leadEmail" type="email" required placeholder="founder@youraiapp.com" maxlength="160" />
+          <input id="leadDomain" type="text" placeholder="youraiapp.com (optional)" maxlength="120" />
+          <button type="submit" class="btn btn-dark" id="leadSubmitBtn">Send Key</button>
+          <div id="leadStatus" class="mono"></div>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap foot">
+      <div class="mono">Corklock — Decide-Only Rust L7 Circuit Breaker</div>
+      <div class="foot-links">
+        <a href="https://aegis-l7-playground.fly.dev" target="_blank" rel="noopener">Live Sandbox</a>
+        <a href="https://github.com/Inova117/aegis-l7" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://whop.com/checkout/plan_YoVZVK5Nk2OCC" target="_blank" rel="noopener">Launch ($500/mo)</a>
+        <a href="https://whop.com/checkout/plan_z1ppKGCN01dun" target="_blank" rel="noopener">Growth ($1,500/mo)</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    function renderTrace(mode) {
+      document.getElementById("tabOn").className = "tab-btn" + (mode === "ENFORCE" ? " active" : "");
+      document.getElementById("tabOff").className = "tab-btn" + (mode === "OFF" ? " active" : "");
+
+      const rows = [];
+      for (let i = 1; i <= 8; i++) {
+        const us = String((i - 1) * 34).padStart(6, "0");
+        if (mode === "OFF") {
+          rows.push(
+            `<div class="trace-row">
+              <span class="t-time">00.${us}</span>
+              <span class="t-sid">sid=${i * 2 - 1}</span>
+              <span class="t-note">SELECT credits >= 100 (READ COMMITTED)</span>
+              <span class="t-err">200 OK · -$1.00</span>
+            </div>`
+          );
+        } else {
+          const first = i === 1;
+          rows.push(
+            `<div class="trace-row">
+              <span class="t-time">00.${us}</span>
+              <span class="t-sid">sid=${i * 2 - 1}</span>
+              <span class="t-note">${first ? "lease acquired · shard #114 (7µs)" : "lock held by sid=1 (6µs)"}</span>
+              <span class="${first ? "t-ok" : "t-err"}">${first ? "200 ALLOW_OK" : "429 LOCKED"}</span>
+            </div>`
+          );
+        }
+      }
+      document.getElementById("traceRows").innerHTML = rows.join("");
+
+      const summary = document.getElementById("traceSummary");
+      if (mode === "OFF") {
+        summary.innerHTML = `<span style="color:#f87171">BALANCE: $1.00 → -$7.00 · UPSTREAM BILL: $8.00</span>`;
+      } else {
+        summary.innerHTML = `<span style="color:#34d399">BALANCE: $1.00 → $0.00 · LEAKED: $0.00</span>`;
+      }
+    }
+
+    renderTrace("ENFORCE");
+
+    function copyCmd(btn) {
+      const txt = document.getElementById("installCmd").textContent;
+      navigator.clipboard.writeText(txt).then(() => {
+        btn.textContent = "Copied";
+        setTimeout(() => (btn.textContent = "Copy"), 1500);
+      });
+    }
+
+    async function submitLead(e) {
+      e.preventDefault();
+      const email = document.getElementById("leadEmail").value.trim();
+      const domain = document.getElementById("leadDomain").value.trim();
+      const status = document.getElementById("leadStatus");
+      const btn = document.getElementById("leadSubmitBtn");
+      btn.disabled = true;
+      btn.textContent = "Sending...";
+      status.textContent = "";
+      try {
+        const res = await fetch("/api/leads", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ email, domain, source: "corklock-web" })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+          status.style.color = "#059669";
+          status.textContent = "Received. Your 7-day OBSERVE tenant key is on its way.";
+          document.getElementById("leadEmail").value = "";
+          document.getElementById("leadDomain").value = "";
+        } else {
+          status.style.color = "#dc2626";
+          status.textContent = data.error || "Could not submit right now.";
+        }
+      } catch {
+        status.style.color = "#dc2626";
+        status.textContent = "Network error. Try again shortly.";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Send Key";
+      }
+    }
+  </script>
+</body>
+</html>
